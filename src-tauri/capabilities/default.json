@@ -1,0 +1,76 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Capability for the main window",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+
+    "sql:default",
+    "sql:allow-load",
+    "sql:allow-execute",
+    "sql:allow-select",
+
+    "fs:default",
+    {
+      "identifier": "fs:allow-mkdir",
+      "allow": [
+        {
+          "path": "$DOCUMENT/ConsultaLocal"
+        },
+        {
+          "path": "$DOCUMENT/ConsultaLocal/Facturas"
+        },
+        {
+          "path": "$DOCUMENT/ConsultaLocal/Facturas/**"
+        },
+        {
+          "path": "$DOCUMENT/ConsultaLocal/Backups"
+        },
+        {
+          "path": "$DOCUMENT/ConsultaLocal/Backups/**"
+        },
+        {
+          "path": "$APPDATA/**"
+        }
+      ]
+    },
+    {
+      "identifier": "fs:allow-write-file",
+      "allow": [
+        {
+          "path": "$DOCUMENT/ConsultaLocal/Facturas/**"
+        },
+        {
+          "path": "$DOCUMENT/ConsultaLocal/Backups/**"
+        }
+      ]
+    },
+    {
+      "identifier": "fs:allow-read-file",
+      "allow": [
+        {
+          "path": "$DOCUMENT/ConsultaLocal/Facturas/**"
+        },
+        {
+          "path": "$DOCUMENT/ConsultaLocal/Backups/**"
+        },
+        {
+          "path": "$APPDATA/**"
+        }
+      ]
+    },
+    "opener:allow-default-urls",
+    {
+      "identifier": "opener:allow-open-path",
+      "allow": [
+        {
+          "path": "$DOCUMENT/ConsultaLocal/Facturas/**"
+        },
+        {
+          "path": "$DOCUMENT/ConsultaLocal/Backups/**"
+        }
+      ]
+    }
+  ]
+}
