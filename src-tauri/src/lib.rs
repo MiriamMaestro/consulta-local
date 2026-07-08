@@ -11,6 +11,7 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         // 2. Aquí registramos los comandos importándolos desde el módulo
         .invoke_handler(tauri::generate_handler![
+            google_calendar::authenticate_google_calendar,
             google_calendar::create_google_event,
             google_calendar::update_google_event,
             google_calendar::delete_google_event

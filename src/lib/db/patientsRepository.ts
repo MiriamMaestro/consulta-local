@@ -114,3 +114,15 @@ export async function updatePatientInDb(patient: Patient): Promise<void> {
     ]
   );
 }
+
+export async function deletePatientFromDb(patientId: string): Promise<void> {
+  const db = await getDatabase();
+
+  await db.execute(
+    `
+    DELETE FROM patients
+    WHERE id = ?
+    `,
+    [patientId]
+  );
+}

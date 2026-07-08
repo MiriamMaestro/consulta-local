@@ -9,6 +9,7 @@ import type { BusinessSettings } from "../../types/businessSettings";
 type SettingsPageProps = {
   businessSettings: BusinessSettings;
   setBusinessSettings: (settings: BusinessSettings) => Promise<void>;
+  resetAllData: () => Promise<void>;
 };
 
 function getBackupTimestamp() {
@@ -26,10 +27,13 @@ function getBackupTimestamp() {
 export function SettingsPage({
   businessSettings,
   setBusinessSettings,
+  resetAllData,
 }: SettingsPageProps) {
   const [formData, setFormData] = useState<BusinessSettings>(businessSettings);
   const [isSaving, setIsSaving] = useState(false);
   const [isCreatingBackup, setIsCreatingBackup] = useState(false);
+  const [isResettingData, setIsResettingData] = useState(false);
+  const [isResetConfirmVisible, setIsResetConfirmVisible] = useState(false);
   const [lastBackupPath, setLastBackupPath] = useState<string | null>(null);
 
   useEffect(() => {
@@ -119,6 +123,20 @@ export function SettingsPage({
     } catch (error) {
       console.error("Error abriendo carpeta de backups", error);
       alert("No se pudo abrir la carpeta de copias de seguridad.");
+    }
+  }
+
+  async function handleResetAllData() {
+    try {
+      setIsResettingData(true);
+      await resetAllData();
+      setIsResetConfirmVisible(false);
+      alert("Todos los datos de prueba se han borrado correctamente.");
+    } catch (error) {
+      console.error("Error borrando datos", error);
+      alert("No se pudieron borrar los datos.");
+    } finally {
+      setIsResettingData(false);
     }
   }
 
@@ -286,6 +304,49 @@ export function SettingsPage({
           se crearán con información neutra, sin datos clínicos ni detalles
           sensibles.
         </p>
+      </div>
+
+      <div className="form-card danger-zone">
+        <h3>Borrar datos</h3>
+
+        <p>
+          Borra pacientes, servicios, sesiones, facturas y ajustes guardados en
+          esta app. No borra eventos que ya existan en Google Calendar.
+        </p>
+
+        <div className="form-actions">
+          <button
+            type="button"
+            className="danger-button"
+            disabled={isResettingData}
+            onClick={() => setIsResetConfirmVisible(true)}
+          >
+            Borrar todos los datos
+          </button>
+
+          {isResetConfirmVisible && (
+            <>
+              <button
+                type="button"
+                className="danger-button danger-button-solid"
+                disabled={isResettingData}
+                onClick={() => {
+                  void handleResetAllData();
+                }}
+              >
+                {isResettingData ? "Borrando..." : "Confirmar borrado total"}
+              </button>
+
+              <button
+                type="button"
+                disabled={isResettingData}
+                onClick={() => setIsResetConfirmVisible(false)}
+              >
+                No borrar
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </section>
   );

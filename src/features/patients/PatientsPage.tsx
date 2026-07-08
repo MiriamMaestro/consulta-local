@@ -6,6 +6,10 @@ type PatientsPageProps = {
   patients: Patient[];
   createPatient: (patient: Patient) => Promise<void>;
   updatePatient: (patient: Patient) => Promise<void>;
+  deletePatient: (patientId: string) => Promise<{
+    deleted: boolean;
+    reason?: string;
+  }>;
 };
 
 type PatientFormData = {
@@ -46,10 +50,17 @@ export function PatientsPage({
   patients,
   createPatient,
   updatePatient,
+  deletePatient,
 }: PatientsPageProps) {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [editingPatientId, setEditingPatientId] = useState<string | null>(null);
+  const [pendingDeletePatientId, setPendingDeletePatientId] = useState<
+    string | null
+  >(null);
+  const [deleteReasonByPatientId, setDeleteReasonByPatientId] = useState<
+    Record<string, string>
+  >({});
   const [searchText, setSearchText] = useState("");
 
   const [formData, setFormData] =
@@ -88,18 +99,23 @@ export function PatientsPage({
   function resetForm() {
     setFormData(createEmptyFormData());
     setEditingPatientId(null);
+    setPendingDeletePatientId(null);
     setIsFormOpen(false);
   }
 
   function startCreatePatient() {
     setFormData(createEmptyFormData());
     setEditingPatientId(null);
+    setPendingDeletePatientId(null);
+    setDeleteReasonByPatientId({});
     setIsFormOpen(true);
   }
 
   function startEditPatient(patient: Patient) {
     setFormData(patientToFormData(patient));
     setEditingPatientId(patient.id);
+    setPendingDeletePatientId(null);
+    setDeleteReasonByPatientId({});
     setIsFormOpen(true);
   }
 
@@ -162,6 +178,33 @@ export function PatientsPage({
       alert("No se pudo guardar el paciente.");
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  async function handleDeletePatient(patient: Patient) {
+    try {
+      const result = await deletePatient(patient.id);
+
+      if (result.deleted && editingPatientId === patient.id) {
+        resetForm();
+      }
+
+      if (result.deleted) {
+        setPendingDeletePatientId(null);
+        setDeleteReasonByPatientId((current) => {
+          const next = { ...current };
+          delete next[patient.id];
+          return next;
+        });
+      } else if (result.reason) {
+        setDeleteReasonByPatientId((current) => ({
+          ...current,
+          [patient.id]: result.reason ?? "",
+        }));
+      }
+    } catch (error) {
+      console.error("Error eliminando paciente", error);
+      alert("No se pudo eliminar el paciente.");
     }
   }
 
@@ -321,6 +364,55 @@ export function PatientsPage({
               >
                 Editar
               </button>
+
+              <button
+                type="button"
+                className="danger-button"
+                onClick={() => {
+                  setPendingDeletePatientId(patient.id);
+                  setDeleteReasonByPatientId((current) => {
+                    const next = { ...current };
+                    delete next[patient.id];
+                    return next;
+                  });
+                }}
+              >
+                Eliminar
+              </button>
+
+              {pendingDeletePatientId === patient.id && (
+                <>
+                  <button
+                    type="button"
+                    className="danger-button danger-button-solid"
+                    onClick={() => {
+                      void handleDeletePatient(patient);
+                    }}
+                  >
+                    Confirmar eliminación
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingDeletePatientId(null);
+                      setDeleteReasonByPatientId((current) => {
+                        const next = { ...current };
+                        delete next[patient.id];
+                        return next;
+                      });
+                    }}
+                  >
+                    No eliminar
+                  </button>
+                </>
+              )}
+
+              {deleteReasonByPatientId[patient.id] && (
+                <p className="delete-reason">
+                  {deleteReasonByPatientId[patient.id]}
+                </p>
+              )}
             </div>
           </article>
         ))}

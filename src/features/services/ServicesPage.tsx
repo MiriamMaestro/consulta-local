@@ -6,6 +6,10 @@ type ServicesPageProps = {
   services: Service[];
   createService: (service: Service) => Promise<void>;
   updateService: (service: Service) => Promise<void>;
+  deleteService: (serviceId: string) => Promise<{
+    deleted: boolean;
+    reason?: string;
+  }>;
 };
 
 type ServiceFormData = {
@@ -50,10 +54,17 @@ export function ServicesPage({
   services,
   createService,
   updateService,
+  deleteService,
 }: ServicesPageProps) {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
+  const [pendingDeleteServiceId, setPendingDeleteServiceId] = useState<
+    string | null
+  >(null);
+  const [deleteReasonByServiceId, setDeleteReasonByServiceId] = useState<
+    Record<string, string>
+  >({});
   const [searchText, setSearchText] = useState("");
 
   const [formData, setFormData] =
@@ -92,18 +103,23 @@ export function ServicesPage({
   function resetForm() {
     setFormData(createEmptyFormData());
     setEditingServiceId(null);
+    setPendingDeleteServiceId(null);
     setIsFormOpen(false);
   }
 
   function startCreateService() {
     setFormData(createEmptyFormData());
     setEditingServiceId(null);
+    setPendingDeleteServiceId(null);
+    setDeleteReasonByServiceId({});
     setIsFormOpen(true);
   }
 
   function startEditService(service: Service) {
     setFormData(serviceToFormData(service));
     setEditingServiceId(service.id);
+    setPendingDeleteServiceId(null);
+    setDeleteReasonByServiceId({});
     setIsFormOpen(true);
   }
 
@@ -177,6 +193,33 @@ export function ServicesPage({
       alert("No se pudo guardar el servicio.");
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  async function handleDeleteService(service: Service) {
+    try {
+      const result = await deleteService(service.id);
+
+      if (result.deleted && editingServiceId === service.id) {
+        resetForm();
+      }
+
+      if (result.deleted) {
+        setPendingDeleteServiceId(null);
+        setDeleteReasonByServiceId((current) => {
+          const next = { ...current };
+          delete next[service.id];
+          return next;
+        });
+      } else if (result.reason) {
+        setDeleteReasonByServiceId((current) => ({
+          ...current,
+          [service.id]: result.reason ?? "",
+        }));
+      }
+    } catch (error) {
+      console.error("Error eliminando servicio", error);
+      alert("No se pudo eliminar el servicio.");
     }
   }
 
@@ -319,6 +362,55 @@ export function ServicesPage({
               >
                 Editar
               </button>
+
+              <button
+                type="button"
+                className="danger-button"
+                onClick={() => {
+                  setPendingDeleteServiceId(service.id);
+                  setDeleteReasonByServiceId((current) => {
+                    const next = { ...current };
+                    delete next[service.id];
+                    return next;
+                  });
+                }}
+              >
+                Eliminar
+              </button>
+
+              {pendingDeleteServiceId === service.id && (
+                <>
+                  <button
+                    type="button"
+                    className="danger-button danger-button-solid"
+                    onClick={() => {
+                      void handleDeleteService(service);
+                    }}
+                  >
+                    Confirmar eliminación
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingDeleteServiceId(null);
+                      setDeleteReasonByServiceId((current) => {
+                        const next = { ...current };
+                        delete next[service.id];
+                        return next;
+                      });
+                    }}
+                  >
+                    No eliminar
+                  </button>
+                </>
+              )}
+
+              {deleteReasonByServiceId[service.id] && (
+                <p className="delete-reason">
+                  {deleteReasonByServiceId[service.id]}
+                </p>
+              )}
             </div>
           </article>
         ))}

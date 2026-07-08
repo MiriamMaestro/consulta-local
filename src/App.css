@@ -301,6 +301,39 @@ code {
   border-color: #4a4038;
 }
 
+.danger-button {
+  border-color: #d9a3a0;
+  color: #8a2420;
+}
+
+.danger-button:hover:not(:disabled) {
+  background: #fff1f0;
+  border-color: #c97873;
+}
+
+.danger-button-solid {
+  background: #8a2420;
+  border-color: #8a2420;
+  color: white;
+}
+
+.danger-button-solid:hover:not(:disabled) {
+  background: #6f1c19;
+  border-color: #6f1c19;
+}
+
+.delete-reason {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  color: #8a2420;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.danger-zone {
+  border-color: #d9a3a0;
+}
+
 .checkbox-label {
   display: flex !important;
   grid-template-columns: unset !important;
@@ -338,6 +371,25 @@ code {
 .helper-text {
   color: #6b6259;
   line-height: 1.5;
+}
+
+.google-calendar-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.google-calendar-panel .helper-text {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.google-calendar-status {
+  color: #2d5a2d;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .billing-card-header {

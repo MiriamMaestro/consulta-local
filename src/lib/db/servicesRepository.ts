@@ -107,3 +107,15 @@ export async function updateServiceInDb(service: Service): Promise<void> {
     ]
   );
 }
+
+export async function deleteServiceFromDb(serviceId: string): Promise<void> {
+  const db = await getDatabase();
+
+  await db.execute(
+    `
+    DELETE FROM services
+    WHERE id = ?
+    `,
+    [serviceId]
+  );
+}

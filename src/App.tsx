@@ -18,18 +18,21 @@ import { initDatabase } from "./lib/db/initDatabase";
 
 import {
   createPatientInDb,
+  deletePatientFromDb,
   getPatientsFromDb,
   updatePatientInDb,
 } from "./lib/db/patientsRepository";
 
 import {
   createServiceInDb,
+  deleteServiceFromDb,
   getServicesFromDb,
   updateServiceInDb,
 } from "./lib/db/servicesRepository";
 
 import {
   createAppointmentInDb,
+  deleteAppointmentFromDb,
   getAppointmentsFromDb,
   markAppointmentsAsPaidByInvoiceIdInDb,
   updateAppointmentInDb,
@@ -48,6 +51,7 @@ import {
   getBusinessSettingsFromDb,
   saveBusinessSettingsToDb,
 } from "./lib/db/businessSettingsRepository";
+import { resetAllDataInDb } from "./lib/db/resetRepository";
 
 type Page =
   | "patients"
@@ -56,6 +60,11 @@ type Page =
   | "billing"
   | "invoices"
   | "settings";
+
+export type DeleteResult = {
+  deleted: boolean;
+  reason?: string;
+};
 
 const defaultBusinessSettings: BusinessSettings = {
   businessName: "Miriam Maestro López",
@@ -107,6 +116,13 @@ function App() {
 
   useEffect(() => {
     async function startDatabase() {
+      if (!("__TAURI_INTERNALS__" in window)) {
+        alert(
+          "ConsultaLocal debe abrirse desde la ventana de escritorio de la app. Si la abres en el navegador, la base de datos local no está disponible."
+        );
+        return;
+      }
+
       try {
         await initDatabase();
 
@@ -135,7 +151,11 @@ function App() {
         }
       } catch (error) {
         console.error("Error inicializando la base de datos", error);
-        alert("No se pudo inicializar la base de datos local.");
+        alert(
+          `No se pudo inicializar la base de datos local.\n\nDetalle: ${String(
+            error
+          )}`
+        );
       }
     }
 
@@ -161,6 +181,31 @@ function App() {
     );
   }
 
+  async function deletePatient(patientId: string): Promise<DeleteResult> {
+    const patientAppointments = appointments.filter(
+      (appointment) => appointment.patientId === patientId
+    );
+
+    if (patientAppointments.length > 0) {
+      return {
+        deleted: false,
+        reason: `No se puede eliminar porque tiene ${
+          patientAppointments.length
+        } sesión${patientAppointments.length === 1 ? "" : "es"} asociada${
+          patientAppointments.length === 1 ? "" : "s"
+        }. Para conservar el historial, márcalo como inactivo.`,
+      };
+    }
+
+    await deletePatientFromDb(patientId);
+
+    setPatients((current) =>
+      current.filter((patient) => patient.id !== patientId)
+    );
+
+    return { deleted: true };
+  }
+
   async function createService(service: Service) {
     await createServiceInDb(service);
 
@@ -175,6 +220,29 @@ function App() {
     );
   }
 
+  async function deleteService(serviceId: string): Promise<DeleteResult> {
+    const serviceAppointments = appointments.filter(
+      (appointment) => appointment.serviceId === serviceId
+    );
+
+    if (serviceAppointments.length > 0) {
+      return {
+        deleted: false,
+        reason: `No se puede eliminar porque se ha usado en ${
+          serviceAppointments.length
+        } sesión${serviceAppointments.length === 1 ? "" : "es"}. Para conservar el historial, márcalo como inactivo.`,
+      };
+    }
+
+    await deleteServiceFromDb(serviceId);
+
+    setServices((current) =>
+      current.filter((service) => service.id !== serviceId)
+    );
+
+    return { deleted: true };
+  }
+
   async function createAppointment(appointment: Appointment) {
     await createAppointmentInDb(appointment);
 
@@ -187,6 +255,43 @@ function App() {
     setAppointments((current) =>
       current.map((item) => (item.id === appointment.id ? appointment : item))
     );
+  }
+
+  async function deleteAppointment(
+    appointmentId: string
+  ): Promise<DeleteResult> {
+    const appointment = appointments.find((item) => item.id === appointmentId);
+
+    if (!appointment) {
+      return {
+        deleted: false,
+        reason: "No se puede eliminar porque la sesión ya no existe en la lista actual.",
+      };
+    }
+
+    if (appointment.invoiceId || appointment.billingStatus === "invoiced") {
+      return {
+        deleted: false,
+        reason:
+          "No se puede eliminar porque ya está incluida en una factura. Así se evita romper el historial de facturación.",
+      };
+    }
+
+    if (appointment.billingStatus === "paid") {
+      return {
+        deleted: false,
+        reason:
+          "No se puede eliminar porque ya está marcada como pagada. Así se conserva el historial económico.",
+      };
+    }
+
+    await deleteAppointmentFromDb(appointmentId);
+
+    setAppointments((current) =>
+      current.filter((appointment) => appointment.id !== appointmentId)
+    );
+
+    return { deleted: true };
   }
 
   function getNextInvoiceNumber() {
@@ -378,6 +483,20 @@ function App() {
     );
   }
 
+  async function resetAllData() {
+    await resetAllDataInDb();
+
+    await saveBusinessSettingsToDb(defaultBusinessSettings);
+
+    setPatients([]);
+    setServices([]);
+    setAppointments([]);
+    setInvoices([]);
+    setInvoiceItems([]);
+    setBusinessSettingsState(defaultBusinessSettings);
+    setCurrentPage("settings");
+  }
+
   const pendingBillingCount = appointments.filter(
     (appointment) =>
       appointment.status === "completed" &&
@@ -430,6 +549,7 @@ function App() {
           patients={patients}
           createPatient={createPatient}
           updatePatient={updatePatient}
+          deletePatient={deletePatient}
         />
       )}
 
@@ -438,6 +558,7 @@ function App() {
           services={services}
           createService={createService}
           updateService={updateService}
+          deleteService={deleteService}
         />
       )}
 
@@ -448,6 +569,7 @@ function App() {
           appointments={appointments}
           createAppointment={createAppointment}
           updateAppointment={updateAppointment}
+          deleteAppointment={deleteAppointment}
         />
       )}
 
@@ -475,6 +597,7 @@ function App() {
         <SettingsPage
           businessSettings={businessSettings}
           setBusinessSettings={setBusinessSettings}
+          resetAllData={resetAllData}
         />
       )}
       </main>

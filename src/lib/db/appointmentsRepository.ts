@@ -166,6 +166,20 @@ export async function updateAppointmentInDb(
   );
 }
 
+export async function deleteAppointmentFromDb(
+  appointmentId: string
+): Promise<void> {
+  const db = await getDatabase();
+
+  await db.execute(
+    `
+    DELETE FROM appointments
+    WHERE id = ?
+    `,
+    [appointmentId]
+  );
+}
+
 export async function updateAppointmentsInvoiceInDb(
   appointmentIds: string[],
   invoiceId: string,
