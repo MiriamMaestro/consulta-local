@@ -1,6 +1,7 @@
 import { useMemo, useState, useEffect } from "react";
 import type { FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
   Appointment,
   AppointmentStatus,
@@ -59,6 +60,7 @@ type AppointmentFormData = {
   serviceId: string;
   date: string;
   time: string;
+  videoCallUrl: string;
 };
 
 type StatusFilter = "all" | AppointmentStatus | "pending_billing";
@@ -116,16 +118,87 @@ function createInitialFormData(
     serviceId: services[0]?.id ?? "",
     date: new Date().toISOString().slice(0, 10),
     time: "10:00",
+    videoCallUrl: patients[0]?.videoCallUrl ?? "",
   };
 }
 
-function appointmentToFormData(appointment: Appointment): AppointmentFormData {
+function appointmentToFormData(
+  appointment: Appointment,
+  patients: Patient[]
+): AppointmentFormData {
+  const patient = patients.find((item) => item.id === appointment.patientId);
+
   return {
     patientId: appointment.patientId,
     serviceId: appointment.serviceId,
     date: formatDateForInput(appointment.startAt),
     time: formatTimeForInput(appointment.startAt),
+    videoCallUrl: appointment.videoCallUrl ?? patient?.videoCallUrl ?? "",
   };
+}
+
+function normalizeWhatsAppPhone(phone: string) {
+  const trimmedPhone = phone.trim();
+
+  if (!trimmedPhone) {
+    return "";
+  }
+
+  if (trimmedPhone.startsWith("+34")) {
+    return trimmedPhone.replace(/\D/g, "");
+  }
+
+  const digits = trimmedPhone.replace(/\D/g, "");
+
+  if (digits.length === 9) {
+    return `34${digits}`;
+  }
+
+  return digits;
+}
+
+function formatAppointmentDay(value: string) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+
+  const appointmentDay = new Date(date);
+  appointmentDay.setHours(0, 0, 0, 0);
+
+  if (appointmentDay.getTime() === today.getTime()) {
+    return "hoy";
+  }
+
+  if (appointmentDay.getTime() === tomorrow.getTime()) {
+    return "mañana";
+  }
+
+  return new Intl.DateTimeFormat("es-ES", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(date);
+}
+
+function formatAppointmentTime(value: string) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  return new Intl.DateTimeFormat("es-ES", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
 }
 
 export function AppointmentsPage({
@@ -232,7 +305,19 @@ export function AppointmentsPage({
   }, [appointments, patients, services, searchText, statusFilter]);
 
   function handleChange(field: keyof AppointmentFormData, value: string) {
-    setFormData((current) => ({ ...current, [field]: value }));
+    setFormData((current) => {
+      if (field === "patientId") {
+        const patient = patients.find((item) => item.id === value);
+
+        return {
+          ...current,
+          patientId: value,
+          videoCallUrl: patient?.videoCallUrl?.trim() || current.videoCallUrl,
+        };
+      }
+
+      return { ...current, [field]: value };
+    });
   }
 
   function getPatientName(patientId: string) {
@@ -248,6 +333,13 @@ export function AppointmentsPage({
 
   function getPatient(patientId: string) {
     return patients.find((patient) => patient.id === patientId);
+  }
+
+  function getAppointmentVideoCallUrl(appointment: Appointment) {
+    return (
+      appointment.videoCallUrl?.trim() ||
+      getPatientVideoCallUrl(appointment.patientId)
+    );
   }
 
   function getServiceName(serviceId: string) {
@@ -303,7 +395,7 @@ export function AppointmentsPage({
   }
 
   function buildGoogleEvent(appointment: Appointment, forceGenerateMeet = false) {
-    const videoCallUrl = getPatientVideoCallUrl(appointment.patientId);
+    const videoCallUrl = getAppointmentVideoCallUrl(appointment);
     const descriptionLines = ["Cita creada desde ConsultaLocal"];
 
     if (videoCallUrl) {
@@ -356,6 +448,8 @@ export function AppointmentsPage({
       });
 
       if (patient && googleEvent.video_call_url && !patient.videoCallUrl?.trim()) {
+        appointment.videoCallUrl = googleEvent.video_call_url;
+
         const updatedPatient: Patient = {
           ...patient,
           videoCallUrl: googleEvent.video_call_url,
@@ -383,6 +477,8 @@ export function AppointmentsPage({
       return {
         ...appointment,
         googleEventId: googleEvent.id,
+        videoCallUrl:
+          appointment.videoCallUrl ?? googleEvent.video_call_url ?? "",
         syncStatus: "synced",
         lastSyncedAt: new Date().toISOString(),
       };
@@ -415,7 +511,7 @@ export function AppointmentsPage({
   }
 
   function startEditAppointment(appointment: Appointment) {
-    setFormData(appointmentToFormData(appointment));
+    setFormData(appointmentToFormData(appointment, patients));
     setEditingAppointmentId(appointment.id);
     setPendingDeleteAppointmentId(null);
     setDeleteReasonByAppointmentId({});
@@ -458,6 +554,9 @@ export function AppointmentsPage({
           serviceId: formData.serviceId,
           startAt: startAt.toISOString(),
           endAt: endAt.toISOString(),
+          videoCallUrl:
+            formData.videoCallUrl.trim() ||
+            getPatientVideoCallUrl(formData.patientId),
           priceCents: service.defaultPriceCents,
           updatedAt: now,
         };
@@ -477,6 +576,9 @@ export function AppointmentsPage({
           status: "scheduled",
           billingStatus: "not_billable",
           priceCents: service.defaultPriceCents,
+          videoCallUrl:
+            formData.videoCallUrl.trim() ||
+            getPatientVideoCallUrl(formData.patientId),
           syncStatus: "not_synced",
           adminNotes: "",
           createdAt: now,
@@ -623,6 +725,62 @@ export function AppointmentsPage({
       );
     } finally {
       setIsSyncingGoogle(false);
+    }
+  }
+
+  async function openWhatsAppReminder(appointment: Appointment) {
+    const patient = getPatient(appointment.patientId);
+
+    if (!patient) {
+      alert("No se ha encontrado el paciente de esta sesión.");
+      return;
+    }
+
+    if (!patient.phone?.trim()) {
+      alert("Este paciente no tiene teléfono guardado.");
+      return;
+    }
+
+    const phone = normalizeWhatsAppPhone(patient.phone);
+
+    if (!phone) {
+      alert("El teléfono del paciente no es válido para WhatsApp.");
+      return;
+    }
+
+    const day = appointment.startAt ? formatAppointmentDay(appointment.startAt) : "";
+    const time = appointment.startAt
+      ? formatAppointmentTime(appointment.startAt)
+      : "";
+    const videoCallUrl = getAppointmentVideoCallUrl(appointment);
+
+    if (!day || !time) {
+      alert("Esta sesión no tiene fecha u hora válida.");
+      return;
+    }
+
+    if (!videoCallUrl) {
+      alert("Esta sesión no tiene enlace de Google Meet guardado.");
+      return;
+    }
+
+    const message = `Hola ${patient.fullName}😊
+
+Te dejo por aquí el enlace para conectarte a la sesión de ${day} a las ${time}:
+${videoCallUrl}
+
+Si te surge cualquier imprevisto, avísame sin problema.
+
+Un abrazo,
+Miriam`;
+
+    try {
+      await openUrl(
+        `https://wa.me/${phone}?text=${encodeURIComponent(message)}`
+      );
+    } catch (error) {
+      console.error("Error abriendo WhatsApp", error);
+      alert("No se pudo abrir WhatsApp.");
     }
   }
 
@@ -817,6 +975,17 @@ export function AppointmentsPage({
             />
           </label>
 
+          <label>
+            Enlace de Google Meet
+            <input
+              value={formData.videoCallUrl}
+              onChange={(event) =>
+                handleChange("videoCallUrl", event.target.value)
+              }
+              placeholder="https://meet.google.com/..."
+            />
+          </label>
+
           {editingAppointmentId && (
             <p>
               Al editar una sesión, el precio se actualizará según el servicio
@@ -847,6 +1016,9 @@ export function AppointmentsPage({
             <p>{getServiceName(appointment.serviceId)}</p>
             <p>{formatDateTime(appointment.startAt)}</p>
             <p>Precio: {formatEuros(appointment.priceCents)}</p>
+            {getAppointmentVideoCallUrl(appointment) && (
+              <p>Meet: {getAppointmentVideoCallUrl(appointment)}</p>
+            )}
             <p>Estado: {getStatusLabel(appointment.status)}</p>
             <p>
               Facturación:{" "}
@@ -872,6 +1044,15 @@ export function AppointmentsPage({
                 onClick={() => startEditAppointment(appointment)}
               >
                 Editar
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  void openWhatsAppReminder(appointment);
+                }}
+              >
+                Enviar WhatsApp
               </button>
 
               <button

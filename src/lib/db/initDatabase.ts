@@ -66,6 +66,7 @@ export async function initDatabase() {
       invoice_id TEXT,
       google_calendar_id TEXT,
       google_event_id TEXT,
+      video_call_url TEXT,
       sync_status TEXT NOT NULL,
       last_synced_at TEXT,
       admin_notes TEXT,
@@ -130,6 +131,7 @@ export async function initDatabase() {
   await addColumnIfMissing("appointments", "invoice_id", "TEXT");
   await addColumnIfMissing("appointments", "google_calendar_id", "TEXT");
   await addColumnIfMissing("appointments", "google_event_id", "TEXT");
+  await addColumnIfMissing("appointments", "video_call_url", "TEXT");
   await addColumnIfMissing("appointments", "last_synced_at", "TEXT");
   await addColumnIfMissing("appointments", "admin_notes", "TEXT");
 

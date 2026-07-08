@@ -27,6 +27,7 @@ export type Appointment = {
   invoiceId?: string;
   googleCalendarId?: string;
   googleEventId?: string;
+  videoCallUrl?: string;
   syncStatus: SyncStatus;
   lastSyncedAt?: string;
   adminNotes?: string;

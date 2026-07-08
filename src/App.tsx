@@ -152,9 +152,7 @@ function App() {
       } catch (error) {
         console.error("Error inicializando la base de datos", error);
         alert(
-          `No se pudo inicializar la base de datos local.\n\nDetalle: ${String(
-            error
-          )}`
+          "No se pudo abrir la base de datos local. Cierra la app y vuelve a abrirla desde la ventana de escritorio."
         );
       }
     }

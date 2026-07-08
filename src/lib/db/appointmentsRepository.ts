@@ -18,6 +18,7 @@ type AppointmentRow = {
   invoice_id: string | null;
   google_calendar_id: string | null;
   google_event_id: string | null;
+  video_call_url: string | null;
   sync_status: SyncStatus;
   last_synced_at: string | null;
   admin_notes: string | null;
@@ -38,6 +39,7 @@ function mapAppointmentRow(row: AppointmentRow): Appointment {
     invoiceId: row.invoice_id ?? undefined,
     googleCalendarId: row.google_calendar_id ?? undefined,
     googleEventId: row.google_event_id ?? undefined,
+    videoCallUrl: row.video_call_url ?? "",
     syncStatus: row.sync_status,
     lastSyncedAt: row.last_synced_at ?? undefined,
     adminNotes: row.admin_notes ?? "",
@@ -62,6 +64,7 @@ export async function getAppointmentsFromDb(): Promise<Appointment[]> {
       invoice_id,
       google_calendar_id,
       google_event_id,
+      video_call_url,
       sync_status,
       last_synced_at,
       admin_notes,
@@ -93,12 +96,13 @@ export async function createAppointmentInDb(
       invoice_id,
       google_calendar_id,
       google_event_id,
+      video_call_url,
       sync_status,
       last_synced_at,
       admin_notes,
       created_at,
       updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `,
     [
       appointment.id,
@@ -112,6 +116,7 @@ export async function createAppointmentInDb(
       appointment.invoiceId ?? null,
       appointment.googleCalendarId ?? null,
       appointment.googleEventId ?? null,
+      appointment.videoCallUrl ?? "",
       appointment.syncStatus,
       appointment.lastSyncedAt ?? null,
       appointment.adminNotes ?? "",
@@ -140,6 +145,7 @@ export async function updateAppointmentInDb(
       invoice_id = ?,
       google_calendar_id = ?,
       google_event_id = ?,
+      video_call_url = ?,
       sync_status = ?,
       last_synced_at = ?,
       admin_notes = ?,
@@ -157,6 +163,7 @@ export async function updateAppointmentInDb(
       appointment.invoiceId ?? null,
       appointment.googleCalendarId ?? null,
       appointment.googleEventId ?? null,
+      appointment.videoCallUrl ?? "",
       appointment.syncStatus,
       appointment.lastSyncedAt ?? null,
       appointment.adminNotes ?? "",
