@@ -6,6 +6,7 @@ type PatientRow = {
   full_name: string;
   phone: string | null;
   email: string | null;
+  video_call_url: string | null;
   tax_id: string | null;
   billing_address: string | null;
   admin_notes: string | null;
@@ -20,6 +21,7 @@ function mapPatientRow(row: PatientRow): Patient {
     fullName: row.full_name,
     phone: row.phone ?? "",
     email: row.email ?? "",
+    videoCallUrl: row.video_call_url ?? "",
     taxId: row.tax_id ?? "",
     billingAddress: row.billing_address ?? "",
     adminNotes: row.admin_notes ?? "",
@@ -38,6 +40,7 @@ export async function getPatientsFromDb(): Promise<Patient[]> {
       full_name,
       phone,
       email,
+      video_call_url,
       tax_id,
       billing_address,
       admin_notes,
@@ -61,19 +64,21 @@ export async function createPatientInDb(patient: Patient): Promise<void> {
       full_name,
       phone,
       email,
+      video_call_url,
       tax_id,
       billing_address,
       admin_notes,
       is_active,
       created_at,
       updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `,
     [
       patient.id,
       patient.fullName,
       patient.phone ?? "",
       patient.email ?? "",
+      patient.videoCallUrl ?? "",
       patient.taxId ?? "",
       patient.billingAddress ?? "",
       patient.adminNotes ?? "",
@@ -94,6 +99,7 @@ export async function updatePatientInDb(patient: Patient): Promise<void> {
       full_name = ?,
       phone = ?,
       email = ?,
+      video_call_url = ?,
       tax_id = ?,
       billing_address = ?,
       admin_notes = ?,
@@ -105,6 +111,7 @@ export async function updatePatientInDb(patient: Patient): Promise<void> {
       patient.fullName,
       patient.phone ?? "",
       patient.email ?? "",
+      patient.videoCallUrl ?? "",
       patient.taxId ?? "",
       patient.billingAddress ?? "",
       patient.adminNotes ?? "",

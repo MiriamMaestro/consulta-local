@@ -3,6 +3,7 @@ export type Patient = {
   fullName: string;
   phone?: string;
   email?: string;
+  videoCallUrl?: string;
   taxId?: string;
   billingAddress?: string;
   adminNotes?: string;

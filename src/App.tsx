@@ -569,6 +569,7 @@ function App() {
           appointments={appointments}
           createAppointment={createAppointment}
           updateAppointment={updateAppointment}
+          updatePatient={updatePatient}
           deleteAppointment={deleteAppointment}
         />
       )}

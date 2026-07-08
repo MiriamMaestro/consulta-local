@@ -18,6 +18,11 @@ type GoogleAuthResult = {
   expires_in: number;
 };
 
+type GoogleEventResult = {
+  id: string;
+  video_call_url?: string;
+};
+
 function isStoredTokenValid(token: string | null, expiresAt: string | null) {
   if (!token || !expiresAt) {
     return false;
@@ -42,6 +47,7 @@ type AppointmentsPageProps = {
   appointments: Appointment[];
   createAppointment: (appointment: Appointment) => Promise<void>;
   updateAppointment: (appointment: Appointment) => Promise<void>;
+  updatePatient: (patient: Patient) => Promise<void>;
   deleteAppointment: (appointmentId: string) => Promise<{
     deleted: boolean;
     reason?: string;
@@ -128,6 +134,7 @@ export function AppointmentsPage({
   appointments,
   createAppointment,
   updateAppointment,
+  updatePatient,
   deleteAppointment,
 }: AppointmentsPageProps) {
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -232,6 +239,17 @@ export function AppointmentsPage({
     return patients.find((patient) => patient.id === patientId)?.fullName ?? "Paciente no encontrado";
   }
 
+  function getPatientVideoCallUrl(patientId: string) {
+    return (
+      patients.find((patient) => patient.id === patientId)?.videoCallUrl?.trim() ??
+      ""
+    );
+  }
+
+  function getPatient(patientId: string) {
+    return patients.find((patient) => patient.id === patientId);
+  }
+
   function getServiceName(serviceId: string) {
     return services.find((service) => service.id === serviceId)?.name ?? "Servicio no encontrado";
   }
@@ -284,10 +302,19 @@ export function AppointmentsPage({
     setGoogleStatusMessage("Google Calendar desconectado.");
   }
 
-  function buildGoogleEvent(appointment: Appointment) {
+  function buildGoogleEvent(appointment: Appointment, forceGenerateMeet = false) {
+    const videoCallUrl = getPatientVideoCallUrl(appointment.patientId);
+    const descriptionLines = ["Cita creada desde ConsultaLocal"];
+
+    if (videoCallUrl) {
+      descriptionLines.push(`Google Meet: ${videoCallUrl}`);
+    }
+
     return {
       summary: `Consulta: ${getPatientName(appointment.patientId)}`,
-      description: "Cita creada desde ConsultaLocal",
+      description: descriptionLines.join("\n"),
+      location: videoCallUrl || undefined,
+      generate_meet: forceGenerateMeet,
       ...getEventTimes(appointment.startAt, appointment.endAt),
     };
   }
@@ -304,7 +331,10 @@ export function AppointmentsPage({
     }
 
     try {
-      const event = buildGoogleEvent(appointment);
+      const patient = getPatient(appointment.patientId);
+      const shouldGenerateMeet =
+        !appointment.googleEventId && !patient?.videoCallUrl?.trim();
+      const event = buildGoogleEvent(appointment, shouldGenerateMeet);
 
       if (appointment.googleEventId) {
         await invoke("update_google_event", {
@@ -320,14 +350,39 @@ export function AppointmentsPage({
         };
       }
 
-      const googleEventId = await invoke<string>("create_google_event", {
+      const googleEvent = await invoke<GoogleEventResult>("create_google_event", {
         token,
         event,
       });
 
+      if (patient && googleEvent.video_call_url && !patient.videoCallUrl?.trim()) {
+        const updatedPatient: Patient = {
+          ...patient,
+          videoCallUrl: googleEvent.video_call_url,
+          updatedAt: new Date().toISOString(),
+        };
+
+        await updatePatient(updatedPatient);
+
+        await invoke("update_google_event", {
+          token,
+          eventId: googleEvent.id,
+          event: {
+            summary: `Consulta: ${updatedPatient.fullName}`,
+            description: [
+              "Cita creada desde ConsultaLocal",
+              `Google Meet: ${googleEvent.video_call_url}`,
+            ].join("\n"),
+            location: googleEvent.video_call_url,
+            generate_meet: false,
+            ...getEventTimes(appointment.startAt, appointment.endAt),
+          },
+        });
+      }
+
       return {
         ...appointment,
-        googleEventId,
+        googleEventId: googleEvent.id,
         syncStatus: "synced",
         lastSyncedAt: new Date().toISOString(),
       };

@@ -16,6 +16,7 @@ type PatientFormData = {
   fullName: string;
   phone: string;
   email: string;
+  videoCallUrl: string;
   taxId: string;
   billingAddress: string;
   adminNotes: string;
@@ -27,6 +28,7 @@ function createEmptyFormData(): PatientFormData {
     fullName: "",
     phone: "",
     email: "",
+    videoCallUrl: "",
     taxId: "",
     billingAddress: "",
     adminNotes: "",
@@ -39,6 +41,7 @@ function patientToFormData(patient: Patient): PatientFormData {
     fullName: patient.fullName,
     phone: patient.phone ?? "",
     email: patient.email ?? "",
+    videoCallUrl: patient.videoCallUrl ?? "",
     taxId: patient.taxId ?? "",
     billingAddress: patient.billingAddress ?? "",
     adminNotes: patient.adminNotes ?? "",
@@ -78,6 +81,7 @@ export function PatientsPage({
         patient.fullName,
         patient.phone,
         patient.email,
+        patient.videoCallUrl,
         patient.taxId,
         patient.billingAddress,
         patient.adminNotes,
@@ -147,6 +151,7 @@ export function PatientsPage({
           fullName: formData.fullName.trim(),
           phone: formData.phone.trim(),
           email: formData.email.trim(),
+          videoCallUrl: formData.videoCallUrl.trim(),
           taxId: formData.taxId.trim(),
           billingAddress: formData.billingAddress.trim(),
           adminNotes: formData.adminNotes.trim(),
@@ -161,6 +166,7 @@ export function PatientsPage({
           fullName: formData.fullName.trim(),
           phone: formData.phone.trim(),
           email: formData.email.trim(),
+          videoCallUrl: formData.videoCallUrl.trim(),
           taxId: formData.taxId.trim(),
           billingAddress: formData.billingAddress.trim(),
           adminNotes: formData.adminNotes.trim(),
@@ -275,6 +281,17 @@ export function PatientsPage({
           </label>
 
           <label>
+            Enlace de Google Meet
+            <input
+              value={formData.videoCallUrl}
+              onChange={(event) =>
+                handleChange("videoCallUrl", event.target.value)
+              }
+              placeholder="https://meet.google.com/..."
+            />
+          </label>
+
+          <label>
             NIF / DNI
             <input
               value={formData.taxId}
@@ -351,6 +368,12 @@ export function PatientsPage({
 
             {patient.phone && <p>Teléfono: {patient.phone}</p>}
             {patient.email && <p>Email: {patient.email}</p>}
+            {patient.videoCallUrl && (
+              <p>
+                Google Meet:{" "}
+                <a href={patient.videoCallUrl}>{patient.videoCallUrl}</a>
+              </p>
+            )}
             {patient.taxId && <p>NIF / DNI: {patient.taxId}</p>}
             {patient.billingAddress && (
               <p>Dirección: {patient.billingAddress}</p>

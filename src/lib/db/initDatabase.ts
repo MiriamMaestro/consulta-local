@@ -29,6 +29,7 @@ export async function initDatabase() {
       full_name TEXT NOT NULL,
       phone TEXT,
       email TEXT,
+      video_call_url TEXT,
       tax_id TEXT,
       billing_address TEXT,
       admin_notes TEXT,
@@ -131,6 +132,8 @@ export async function initDatabase() {
   await addColumnIfMissing("appointments", "google_event_id", "TEXT");
   await addColumnIfMissing("appointments", "last_synced_at", "TEXT");
   await addColumnIfMissing("appointments", "admin_notes", "TEXT");
+
+  await addColumnIfMissing("patients", "video_call_url", "TEXT");
 
   await addColumnIfMissing("business_settings", "tax_id", "TEXT");
   await addColumnIfMissing("business_settings", "billing_address", "TEXT");
