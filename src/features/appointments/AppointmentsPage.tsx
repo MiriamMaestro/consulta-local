@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import type { FormEvent } from "react";
+import { invoke } from '@tauri-apps/api/core';
 import type {
   Appointment,
   AppointmentStatus,
@@ -7,6 +8,27 @@ import type {
 } from "../../types/appointment";
 import type { Patient } from "../../types/patient";
 import type { Service } from "../../types/service";
+
+// --- CONFIGURACIÓN DE GOOGLE CALENDAR ---
+// ¡IMPORTANTE! Reemplaza este CLIENT_ID por el que creaste en Google Cloud
+const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+const SCOPES = "https://www.googleapis.com/auth/calendar.events";
+const REDIRECT_URI = "http://localhost:1420";
+
+function loginWithGoogle() {
+  const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${CLIENT_ID}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&response_type=token&scope=${encodeURIComponent(SCOPES)}`;
+  window.location.href = authUrl;
+}
+
+function getEventTimes(startDateStr: string, durationMinutes: number) {
+  const start = new Date(startDateStr);
+  const end = new Date(start.getTime() + durationMinutes * 60000);
+  return {
+    start_iso: start.toISOString(),
+    end_iso: end.toISOString()
+  };
+}
+// ----------------------------------------
 
 type AppointmentsPageProps = {
   patients: Patient[];
@@ -99,9 +121,7 @@ export function AppointmentsPage({
 }: AppointmentsPageProps) {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [editingAppointmentId, setEditingAppointmentId] = useState<
-    string | null
-  >(null);
+  const [editingAppointmentId, setEditingAppointmentId] = useState<string | null>(null);
 
   const [searchText, setSearchText] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -110,17 +130,32 @@ export function AppointmentsPage({
     createInitialFormData(patients, services)
   );
 
+  // --- ESTADO PARA EL TOKEN DE GOOGLE ---
+  const [googleToken, setGoogleToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (hash) {
+      const params = new URLSearchParams(hash.replace('#', '?'));
+      const token = params.get('access_token');
+      if (token) {
+        setGoogleToken(token);
+        localStorage.setItem('gcal_token', token);
+        window.location.hash = ""; // Limpiar la URL para que quede bonita
+      }
+    } else {
+      const savedToken = localStorage.getItem('gcal_token');
+      if (savedToken) setGoogleToken(savedToken);
+    }
+  }, []);
+  // ---------------------------------------
+
   const filteredAppointments = useMemo(() => {
     const normalizedSearch = searchText.trim().toLowerCase();
 
     return appointments.filter((appointment) => {
-      const patient = patients.find(
-        (item) => item.id === appointment.patientId
-      );
-
-      const service = services.find(
-        (item) => item.id === appointment.serviceId
-      );
+      const patient = patients.find((item) => item.id === appointment.patientId);
+      const service = services.find((item) => item.id === appointment.serviceId);
 
       const matchesStatus =
         statusFilter === "all" ||
@@ -129,13 +164,8 @@ export function AppointmentsPage({
           appointment.status === "completed" &&
           appointment.billingStatus === "pending");
 
-      if (!matchesStatus) {
-        return false;
-      }
-
-      if (!normalizedSearch) {
-        return true;
-      }
+      if (!matchesStatus) return false;
+      if (!normalizedSearch) return true;
 
       const searchableText = [
         patient?.fullName,
@@ -145,33 +175,22 @@ export function AppointmentsPage({
         appointment.status,
         appointment.billingStatus,
         appointment.adminNotes,
-      ]
-        .join(" ")
-        .toLowerCase();
+      ].join(" ").toLowerCase();
 
       return searchableText.includes(normalizedSearch);
     });
   }, [appointments, patients, services, searchText, statusFilter]);
 
   function handleChange(field: keyof AppointmentFormData, value: string) {
-    setFormData((current) => ({
-      ...current,
-      [field]: value,
-    }));
+    setFormData((current) => ({ ...current, [field]: value }));
   }
 
   function getPatientName(patientId: string) {
-    return (
-      patients.find((patient) => patient.id === patientId)?.fullName ??
-      "Paciente no encontrado"
-    );
+    return patients.find((patient) => patient.id === patientId)?.fullName ?? "Paciente no encontrado";
   }
 
   function getServiceName(serviceId: string) {
-    return (
-      services.find((service) => service.id === serviceId)?.name ??
-      "Servicio no encontrado"
-    );
+    return services.find((service) => service.id === serviceId)?.name ?? "Servicio no encontrado";
   }
 
   function resetForm() {
@@ -201,26 +220,24 @@ export function AppointmentsPage({
     }
 
     const service = services.find((item) => item.id === formData.serviceId);
-
     if (!service) {
       alert("No se ha encontrado el servicio.");
       return;
     }
+    
+    const patientName = getPatientName(formData.patientId);
 
     const startAt = new Date(`${formData.date}T${formData.time}`);
     const endAt = new Date(startAt);
     endAt.setMinutes(endAt.getMinutes() + service.durationMinutes);
-
     const now = new Date().toISOString();
 
     try {
       setIsSaving(true);
 
       if (editingAppointmentId) {
-        const existingAppointment = appointments.find(
-          (appointment) => appointment.id === editingAppointmentId
-        );
-
+        // --- EDITAR CITA ---
+        const existingAppointment = appointments.find(a => a.id === editingAppointmentId);
         if (!existingAppointment) {
           alert("No se ha encontrado la sesión que quieres editar.");
           return;
@@ -236,8 +253,29 @@ export function AppointmentsPage({
           updatedAt: now,
         };
 
+        // Si tenemos token de Google y la cita ya estaba en Google
+        if (googleToken && updatedAppointment.googleEventId) {
+          const times = getEventTimes(updatedAppointment.startAt, service.durationMinutes);
+          try {
+            await invoke('update_google_event', {
+              token: googleToken,
+              eventId: updatedAppointment.googleEventId,
+              event: {
+                summary: `Consulta: ${patientName}`,
+                description: updatedAppointment.adminNotes || "Cita modificada desde la app",
+                ...times
+              }
+            });
+            updatedAppointment.syncStatus = "synced";
+          } catch (e) {
+            console.error("Error sincronizando actualización:", e);
+            updatedAppointment.syncStatus = "sync_error";
+          }
+        }
+
         await updateAppointment(updatedAppointment);
       } else {
+        // --- CREAR CITA ---
         const newAppointment: Appointment = {
           id: crypto.randomUUID(),
           patientId: formData.patientId,
@@ -253,6 +291,26 @@ export function AppointmentsPage({
           updatedAt: now,
         };
 
+        // Si el usuario conectó su Google Calendar, la mandamos a Google
+        if (googleToken) {
+          const times = getEventTimes(newAppointment.startAt, service.durationMinutes);
+          try {
+            const googleId = await invoke<string>('create_google_event', {
+              token: googleToken,
+              event: {
+                summary: `Consulta: ${patientName}`,
+                description: "Cita creada desde la app",
+                ...times
+              }
+            });
+            newAppointment.googleEventId = googleId;
+            newAppointment.syncStatus = "synced";
+          } catch (e) {
+            console.error("Error sincronizando creación:", e);
+            newAppointment.syncStatus = "sync_error";
+          }
+        }
+
         await createAppointment(newAppointment);
       }
 
@@ -267,11 +325,7 @@ export function AppointmentsPage({
 
   async function markAsCompleted(appointmentId: string) {
     const appointment = appointments.find((item) => item.id === appointmentId);
-
-    if (!appointment) {
-      return;
-    }
-
+    if (!appointment) return;
     const service = services.find((item) => item.id === appointment.serviceId);
 
     const updatedAppointment: Appointment = {
@@ -291,10 +345,7 @@ export function AppointmentsPage({
 
   async function markAsCancelled(appointmentId: string) {
     const appointment = appointments.find((item) => item.id === appointmentId);
-
-    if (!appointment) {
-      return;
-    }
+    if (!appointment) return;
 
     const updatedAppointment: Appointment = {
       ...appointment,
@@ -304,6 +355,20 @@ export function AppointmentsPage({
     };
 
     try {
+      // Si cancelamos en nuestra app y está vinculada, la borramos en Google
+      if (googleToken && appointment.googleEventId) {
+        try {
+          await invoke('delete_google_event', {
+            token: googleToken,
+            eventId: appointment.googleEventId
+          });
+          // Podríamos dejar el status en 'synced' porque refleja correctamente su estado externo
+        } catch (e) {
+          console.error("Error borrando en Google Calendar:", e);
+          updatedAppointment.syncStatus = "sync_error";
+        }
+      }
+      
       await updateAppointment(updatedAppointment);
     } catch (error) {
       console.error("Error cancelando sesión", error);
@@ -313,10 +378,7 @@ export function AppointmentsPage({
 
   async function markAsNoShow(appointmentId: string) {
     const appointment = appointments.find((item) => item.id === appointmentId);
-
-    if (!appointment) {
-      return;
-    }
+    if (!appointment) return;
 
     const updatedAppointment: Appointment = {
       ...appointment,
@@ -335,17 +397,32 @@ export function AppointmentsPage({
 
   return (
     <section>
-      <div className="page-header">
+      <div className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
         <div>
           <h2>Agenda / Sesiones</h2>
           <p>Alta, búsqueda, edición y estado de facturación de sesiones.</p>
+          
+          {/* BOTÓN DE GOOGLE CALENDAR */}
+          <div style={{ marginTop: '10px' }}>
+            {!googleToken ? (
+              <button onClick={loginWithGoogle} className="secondary-button" style={{ border: '1px solid #ccc', padding: '5px 10px', borderRadius: '4px', cursor: 'pointer' }}>
+                📅 Conectar con Google Calendar
+              </button>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'green', fontSize: '14px' }}>
+                <span>✓ Conectado a Google Calendar</span>
+                <button 
+                  onClick={() => { localStorage.removeItem('gcal_token'); setGoogleToken(null); }}
+                  style={{ background: 'none', border: 'none', color: 'red', textDecoration: 'underline', cursor: 'pointer', fontSize: '12px' }}
+                >
+                  Desconectar
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
-        <button
-          type="button"
-          className="primary-button"
-          onClick={startCreateAppointment}
-        >
+        <button type="button" className="primary-button" onClick={startCreateAppointment}>
           Nueva sesión
         </button>
       </div>
@@ -364,9 +441,7 @@ export function AppointmentsPage({
           Filtrar por estado
           <select
             value={statusFilter}
-            onChange={(event) =>
-              setStatusFilter(event.target.value as StatusFilter)
-            }
+            onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
           >
             <option value="all">Todas</option>
             <option value="scheduled">Programadas</option>
@@ -391,9 +466,7 @@ export function AppointmentsPage({
             Paciente
             <select
               value={formData.patientId}
-              onChange={(event) =>
-                handleChange("patientId", event.target.value)
-              }
+              onChange={(event) => handleChange("patientId", event.target.value)}
             >
               <option value="">Selecciona paciente</option>
               {patients
@@ -410,9 +483,7 @@ export function AppointmentsPage({
             Servicio
             <select
               value={formData.serviceId}
-              onChange={(event) =>
-                handleChange("serviceId", event.target.value)
-              }
+              onChange={(event) => handleChange("serviceId", event.target.value)}
             >
               <option value="">Selecciona servicio</option>
               {services
@@ -480,11 +551,16 @@ export function AppointmentsPage({
             </p>
             <p>
               Google Calendar:{" "}
-              {appointment.syncStatus === "synced"
-                ? "Sincronizada"
-                : appointment.syncStatus === "sync_error"
-                  ? "Error de sincronización"
-                  : "No sincronizada"}
+              <span style={{ 
+                color: appointment.syncStatus === 'synced' ? 'green' : 
+                       appointment.syncStatus === 'sync_error' ? 'red' : 'gray' 
+              }}>
+                {appointment.syncStatus === "synced"
+                  ? "Sincronizada"
+                  : appointment.syncStatus === "sync_error"
+                    ? "Error de sincronización"
+                    : "No sincronizada"}
+              </span>
             </p>
 
             <div className="card-actions">

@@ -22,3 +22,22 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+ macOS
+.DS_Store
+
+# SQLite databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Local generated files
+ConsultaLocal/
+Facturas/
+Backups/
+
+# Tauri generated files / local config
+src-tauri/gen/
+
+.env
+.env
